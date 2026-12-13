@@ -75,7 +75,7 @@ def index_file(name):
 def index_missing(limit=BATCH):
 	"""Scheduled: read the files that have no text yet or were replaced since, a batch at a time."""
 	rows = frappe.db.sql(
-		f"""SELECT f.name FROM `tabFile` f LEFT JOIN `tab{DOCTYPE}` c ON c.file = f.name
+		"""SELECT f.name FROM `tabFile` f LEFT JOIN `tabDrive File Content` c ON c.file = f.name
 		WHERE IFNULL(f.team, '') != '' AND f.is_folder = 0 AND f.status = %(active)s AND IFNULL(f.file_url, '') != ''
 			AND (c.name IS NULL OR c.source != CONCAT(f.file_url, ':', IFNULL(f.file_size, 0), ':', f.file_name))
 		ORDER BY f.modified DESC LIMIT %(limit)s""",
@@ -84,7 +84,8 @@ def index_missing(limit=BATCH):
 	)
 	for name in rows:
 		index_file(name)
-		frappe.db.commit()
+		# A scheduled job over many files: keep what is done if a later file stops the job
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 	return len(rows)
 
 
@@ -97,12 +98,12 @@ def search(query, teams, user=None, limit=20):
 	if not terms or not match or not teams:
 		return []
 	rows = frappe.db.sql(
-		f"""SELECT f.name, f.file_name, f.file_type, f.content_doctype, f.content_docname, f.owner, c.content
-		FROM `tab{DOCTYPE}` c JOIN `tabFile` f ON f.name = c.file
+		"""SELECT f.name, f.file_name, f.file_type, f.content_doctype, f.content_docname, f.owner, c.content
+		FROM `tabDrive File Content` c JOIN `tabFile` f ON f.name = c.file
 		WHERE MATCH(c.tokens) AGAINST (%(match)s IN BOOLEAN MODE)
 			AND f.team IN %(teams)s AND f.status = %(active)s AND f.is_folder = 0
-		LIMIT {CANDIDATES}""",
-		{"match": match, "teams": tuple(teams), "active": STATUS_ACTIVE},
+		LIMIT %(candidates)s""",
+		{"match": match, "teams": tuple(teams), "active": STATUS_ACTIVE, "candidates": CANDIDATES},
 		as_dict=True,
 	)
 	out = []

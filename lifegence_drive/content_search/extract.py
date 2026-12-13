@@ -51,7 +51,7 @@ def extract(file_name, data: bytes) -> str:
 
 
 def _office(data, parts, runs, paragraph_end):
-	out = []
+	out, size = [], 0
 	try:
 		zf = zipfile.ZipFile(io.BytesIO(data))
 	except zipfile.BadZipFile:
@@ -64,7 +64,8 @@ def _office(data, parts, runs, paragraph_end):
 			line = "".join(html.unescape(t) for t in runs.findall(chunk))
 			if line.strip():
 				out.append(line)
-		if sum(map(len, out)) > MAX_TEXT:
+				size += len(line)
+		if size > MAX_TEXT:
 			break
 	return "\n".join(out)
 

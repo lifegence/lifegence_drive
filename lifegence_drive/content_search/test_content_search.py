@@ -110,7 +110,8 @@ class TestContentSearch(IntegrationTestCase):
             frappe.db.delete("File", name)
         frappe.db.delete("Drive Team Member", {"parent": self.team})
         frappe.db.delete("Drive Team", self.team)
-        frappe.db.commit()
+        # Undo what the test committed
+        frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
     def upload(self, name, data):
         req = frappe._dict(files={"file": FileStorage(stream=BytesIO(data), filename=name)})
@@ -119,7 +120,8 @@ class TestContentSearch(IntegrationTestCase):
         ), patch.object(frappe, "enqueue"):
             name = upload_file(self.team, len(data), parent=self.folder.name).name
         index.index_file(name)
-        frappe.db.commit()
+        # The FULLTEXT index sees committed rows only
+        frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
         return name
 
     def names(self, query, user=OWNER):
@@ -154,7 +156,8 @@ class TestContentSearch(IntegrationTestCase):
             self.assertNotIn(doc, self.names(self.word))
         # Files in the trash are not found
         frappe.db.set_value("File", doc, "status", "Inactive")
-        frappe.db.commit()
+        # The FULLTEXT index sees committed rows only
+        frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
         self.assertNotIn(doc, self.names(self.word))
 
     def test_read_again_when_replaced_or_renamed_and_forgotten_when_deleted(self):
