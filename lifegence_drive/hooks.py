@@ -135,7 +135,12 @@ doc_events = {
     "User": {
 		"after_insert": "lifegence_drive.utils.users.assign_drive_role_and_create_settings",
 	},
-    "File": {"on_trash": "lifegence_drive.api.versions.on_file_trash"},
+    "File": {
+        "on_trash": ["lifegence_drive.api.versions.on_file_trash", "lifegence_drive.content_search.index.on_file_trash"],
+        # Read the text of an uploaded or replaced file, for the search by what it says
+        "after_insert": "lifegence_drive.content_search.index.on_file_change",
+        "on_update": "lifegence_drive.content_search.index.on_file_change",
+    },
 }
 
 
@@ -157,6 +162,8 @@ scheduler_events = {
         "lifegence_drive.api.scripts.clear_deleted_files",
         "lifegence_drive.api.versions.prune_all",
     ],
+    # Read the text of files that were missed (uploaded before the search by text, or a failed job)
+    "hourly_long": ["lifegence_drive.content_search.index.index_missing"],
 }
 
 after_request = "lifegence_drive.api.product.after_request"
