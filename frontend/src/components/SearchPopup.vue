@@ -11,21 +11,26 @@
         />
       </div>
       <div
-        v-if="searchResults.data?.length"
+        v-if="results?.length"
         class="flex flex-col p-2.5 overflow-y-auto overflow-x-auto max-h-[50vh]"
       >
         <span class="mb-2 pl-1 text-sm text-ink-gray-5"
           >Results for <strong>{{ search }}:</strong></span
         >
         <div
-          v-for="entity in searchResults.data"
+          v-for="entity in results"
           :key="entity.name"
           class="grid grid-flow-col grid-cols-8 gap-2 w-full items-center rounded px-2 py-2 text-base cursor-pointer hover:bg-surface-gray-2"
           @click="openEntity(entity), (open = false)"
         >
-          <div class="flex items-center gap-2 w-full col-span-6">
-            <img class="size-4" :src="getIconUrl(entity.is_folder ? 'Folder' : entity.file_type)" />
-            <span class="truncate">{{ entity.file_name }}</span>
+          <div class="flex flex-col w-full col-span-6 min-w-0">
+            <div class="flex items-center gap-2">
+              <img class="size-4" :src="getIconUrl(entity.is_folder ? 'Folder' : entity.file_type)" />
+              <span class="truncate">{{ entity.file_name }}</span>
+            </div>
+            <span v-if="entity.snippet" class="pl-6 text-sm text-ink-gray-5 truncate">{{
+              entity.snippet
+            }}</span>
           </div>
           <div class="col-span-2 grid grid-flow-col justify-start items-center truncate">
             <Avatar
@@ -40,9 +45,9 @@
           </div>
         </div>
       </div>
-      <div v-if="!searchResults.data?.length && search.length" class="flex flex-col py-4 px-2.5">
+      <div v-if="!results?.length && search.length" class="flex flex-col py-4 px-2.5">
         <span class="pl-2 text-sm text-ink-gray-6">
-          <template v-if="search.length > 2">
+          <template v-if="longEnough(search)">
             No results for <strong>"{{ search }}"</strong>
           </template>
           <span v-else>type more...</span>
@@ -109,20 +114,26 @@ const route = useRoute()
 
 const open = defineModel()
 
+// One search per keystroke: an answer that comes after a newer one is dropped
+const results = ref([])
 const searchResults = createResource({
   auto: false,
   method: 'POST',
   url: 'lifegence_drive.api.files.search',
 })
 
+// Japanese words are often two characters long (契約, 請求); Latin ones need three
+const longEnough = (val) => val.trim().length >= (/^[\x00-\x7F]*$/.test(val) ? 3 : 2)
+
 watch(search, (val) => {
-  if (val.length >= 3) {
-    searchResults.submit({
-      query: val,
-      team: route.params.team,
-    })
+  if (longEnough(val)) {
+    searchResults.submit(
+      { query: val, team: route.params.team },
+      { onSuccess: (data) => val === search.value && (results.value = data) }
+    )
   } else {
     searchResults.reset()
+    results.value = []
   }
 })
 </script>

@@ -712,7 +712,8 @@ def move(entity_names: list[str], new_parent: str | None = None, team: str | Non
 @frappe.whitelist()
 def search(query: str):
     """
-    Basic search implementation
+    Files of the user's teams whose name starts with the words, then those whose text has them
+    (content_search/index.py). A match in the text carries a `snippet` of it.
     """
     text = " ".join(k + "*" for k in query.split())
     teams = get_teams()
@@ -738,6 +739,15 @@ def search(query: str):
             values={"teams": teams, "text": text, "status": STATUS_ACTIVE},
             as_dict=1,
         )
+        # Then the files whose text has the words, each checked with the permission of the user
+        from lifegence_drive.content_search.index import search as search_content
+
+        found = {r.name for r in result}
+        for r in search_content(query, teams):
+            if r.name in found:
+                continue
+            owner = frappe.db.get_value("User", r.pop("owner"), ["name", "user_image", "full_name"], as_dict=True) or {}
+            result.append({**r, "user_name": owner.get("name"), "user_image": owner.get("user_image"), "full_name": owner.get("full_name")})
         return result
     except Exception as e:
         frappe.log_error(frappe.get_traceback(), "Frappe Drive Search Error")

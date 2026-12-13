@@ -77,6 +77,17 @@ function.
   the replaced content as a version, and is refused while someone is editing.
 - Carried over from 0.3.2: the site config key `drive_app_roles` limits who sees Drive on the apps
   screen.
+- Search by what a file says. The text of PDF, Word, Excel, PowerPoint (the `docx`, `xlsx` and
+  `pptx` formats) and text files is read in a background job after a file is uploaded, replaced or
+  renamed, and an hourly job reads files that were missed, including those uploaded before this
+  existed. The text is kept in the new Drive File Content DocType, readable only by System Managers.
+  Japanese is indexed as pairs of characters, so a word of two or more characters is found anywhere
+  in a text or a name; matches are then checked against the text itself. Only files of the user's
+  teams that the user may read are returned, and each comes with a piece of the text around the
+  match. Files over 50 MB, older binary Office formats (`doc`, `xls`, `ppt`) and images are not
+  read; scanned PDFs have no text to read (there is no OCR).
+- The search box searches from two characters when they are not all ASCII, and drops an answer
+  that comes after the answer to a newer query.
 
 ### Removed
 
