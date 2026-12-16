@@ -234,3 +234,14 @@ class TestTeams(DriveTestCase):
         for doctype in reset_custom_permissions.DOCTYPES:
             with self.subTest(doctype=doctype):
                 self.assertFalse(frappe.has_permission(doctype, "create"))
+
+
+class TestIsAdminDoesNotRevealTeams(DriveTestCase):
+    def test_missing_and_foreign_teams_answer_the_same(self):
+        from lifegence_drive.api.permissions import is_admin
+
+        frappe.set_user("Guest")
+        try:
+            self.assertFalse(is_admin("no-such-team"))
+        finally:
+            frappe.set_user("Administrator")

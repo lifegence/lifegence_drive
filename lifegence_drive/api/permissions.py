@@ -116,9 +116,14 @@ def get_access(entity: str | Document | frappe._dict, user: str = None, team: bo
 def is_admin(team: str):
     if frappe.session.user == "Administrator":
         return True
-    drive_team = {k.user: k for k in frappe.get_doc("Drive Team", team).users}
-    member = drive_team.get(frappe.session.user)
-    return bool(member and member.access_level == 2)
+    # Read the membership row directly: answering the same way for a missing team and for
+    # someone else's team keeps this from telling which teams exist
+    level = frappe.db.get_value(
+        "Drive Team Member",
+        {"parenttype": "Drive Team", "parent": team, "user": frappe.session.user},
+        "access_level",
+    )
+    return level == 2
 
 
 def get_access_level(team, user=None):
