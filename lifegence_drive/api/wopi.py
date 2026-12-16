@@ -258,7 +258,7 @@ def put_file(file, request, view_only=False):
 
     from pathlib import Path
 
-    manager.upload_file(Path(temp_path), file, create_thumbnail=False)
+    manager.upload_file(Path(temp_path), file, create_thumbnail=False, replace=True)
     delta = len(content) - int(file.file_size or 0)
     now = frappe.utils.now_datetime()
     frappe.db.set_value(

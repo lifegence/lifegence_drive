@@ -88,13 +88,16 @@ class FileManager:
             return False
         return file.mime_type.startswith(("image", "video")) or file.mime_type == "application/pdf"
 
-    def upload_file(self, current_path: Path, file, create_thumbnail=True) -> None:
+    def upload_file(self, current_path: Path, file, create_thumbnail=True, replace=False) -> None:
         """
-        Moves the file from the current path to another path
+        Moves the file from the current path to another path.
+
+        replace=True overwrites the file's own bytes in place (a new version of the same File,
+        such as an Office save). The caller must have checked write access to that File.
         """
         # Never replace another file's bytes
         stored_path = get_s3_url(get_s3_key(file.file_url)) if self.s3_enabled else file.file_url
-        if self.exists(file.team, stored_path):
+        if not replace and self.exists(file.team, stored_path):
             frappe.throw(f"Could not upload: '{file.file_name}' already exists.", FileExistsError)
         if self.s3_enabled:
             self.conn.upload_file(current_path, self.get_bucket(file.team), get_s3_key(file.file_url))
@@ -112,6 +115,9 @@ class FileManager:
             # Embeds go in a .embeds folder, which may not exist yet
             destination = self.resolve(file.file_url)
             destination.parent.mkdir(parents=True, exist_ok=True)
+            if replace:
+                os.replace(current_path, destination)
+                return
             # Link, then remove the temporary name. Unlike a rename, linking fails if another upload got there first.
             try:
                 os.link(current_path, destination)
