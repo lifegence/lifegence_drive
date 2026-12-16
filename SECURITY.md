@@ -3,7 +3,8 @@
 ## Supported versions
 
 Only the latest commit on the `lifegence` branch receives fixes. Upstream
-[frappe/drive](https://github.com/frappe/drive) is archived and no longer fixed.
+[frappe/drive](https://github.com/frappe/drive) gets few changes now that development moved to
+Frappe Suite; we port its security fixes into this branch.
 
 ## Reporting a vulnerability
 

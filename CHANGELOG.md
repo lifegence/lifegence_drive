@@ -1,7 +1,31 @@
 # Changelog
 
 Changes made by Lifegence Corporation to Frappe Drive. Since 0.4.0 they are on top of upstream
-`develop` at `f12393e` (the last commit before the repository was archived).
+`develop` at `f12393e`.
+
+## 0.4.1 (unreleased)
+
+### Security
+
+- Ported the upstream Drive hardening (`a88e1c86`, `b2300ffb`, `5123b66a`; GHSA-73gm-29h2-x4jf,
+  GHSA-hvv9-wq9j-hccx). Among other things:
+  - The disk sync scripts (`sync_preview`, `sync_from_disk`) are removed. They let a Drive User
+    read any file in the site and bench folders.
+  - Storage paths must resolve inside the Drive folder, and file names are sanitized, so `../` in
+    a name or a rewritten `file_url` can't reach other files.
+  - Drive User can no longer create or change Drive Permission and Drive Team rows directly; the
+    sharing and team APIs still work.
+  - Drive Settings and Drive Notification are limited to their owner.
+  - Only people who can share a file see what access others have.
+  - `disk_settings` returns only the values the frontend needs.
+  - Invitation links carry a signed token.
+- `is_admin` answers the same for a missing team and for someone else's team, instead of raising
+  an error that showed which teams exist.
+
+### Fixed
+
+- Office (Collabora/WOPI) saves replace their own file again. The upstream same-name guard had
+  refused them.
 
 ## 0.4.0 (unreleased)
 
