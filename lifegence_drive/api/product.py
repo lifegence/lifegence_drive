@@ -398,12 +398,16 @@ def is_site_admin():
     return {"is_admin": is_drive_site_admin()}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist()
 def disk_settings(**kwargs):
-    settings = frappe.get_single("Drive Disk Settings")
+    """Drive admins read and change the storage settings. Others only get the preview size limit."""
     if not is_drive_site_admin():
-        # Return only safe values
-        return {"preview_size": settings.preview_size, "enabled": settings.enabled}
+        request = getattr(frappe.local, "request", None)
+        if request and request.method != "GET":
+            frappe.throw(_("Only Drive admins can change the storage settings."), frappe.PermissionError)
+        return {"preview_size": frappe.db.get_single_value("Drive Disk Settings", "preview_size")}
+
+    settings = frappe.get_single("Drive Disk Settings")
 
     if frappe.request.method == "GET":
         return settings
