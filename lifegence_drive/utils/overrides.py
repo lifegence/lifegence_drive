@@ -44,6 +44,21 @@ def filter_drive_settings(user):
     return f"(`tabDrive Settings`.`user` = {user})"
 
 
+def filter_drive_files(user=None):
+    """
+    Generic File lists leave out other people's team files that are not private.
+    Drive keeps team files private, so this only matters for rows saved before that rule;
+    Drive's own lists check access themselves.
+    """
+    user = user or frappe.session.user
+    if user == "Administrator" or "Drive Admin" in frappe.get_roles(user):
+        return ""
+    return (
+        "(ifnull(`tabFile`.`team`, '') = '' or `tabFile`.`is_private` = 1"
+        f" or `tabFile`.`owner` = {frappe.db.escape(user)})"
+    )
+
+
 # Records that belong to one person, and the fields naming people who can see them.
 # Only the person in the first field can create or change a record.
 PERSONAL_RECORDS = {

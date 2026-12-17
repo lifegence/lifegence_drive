@@ -108,6 +108,7 @@ permission_query_conditions = {
     "Drive Entity Log": "lifegence_drive.utils.overrides.filter_drive_recent",
     "Drive Notification": "lifegence_drive.utils.overrides.filter_drive_notif",
     "Drive Settings": "lifegence_drive.utils.overrides.filter_drive_settings",
+    "File": "lifegence_drive.utils.overrides.filter_drive_files",
 }
 
 has_permission = {
