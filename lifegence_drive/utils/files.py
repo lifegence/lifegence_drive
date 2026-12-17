@@ -6,6 +6,7 @@ import shutil
 from urllib.parse import unquote
 
 import frappe
+from frappe import _
 from PIL import Image, ImageOps
 
 from lifegence_drive.locks.distributed_lock import DistributedLock
@@ -76,7 +77,7 @@ class FileManager:
         root = (self.site_folder / "private" / "files").resolve()
         full_path = (self.site_folder.resolve() / storage_key(path)).resolve()
         if not full_path.is_relative_to(root):
-            frappe.throw("This file is outside Drive's storage.", frappe.PermissionError)
+            frappe.throw(_("This file is outside Drive's storage."), frappe.PermissionError)
         return full_path
 
     def get_bucket(self, team):
@@ -235,12 +236,13 @@ class FileManager:
                 else:
                     buf = self.conn.get_object(Bucket=self.get_bucket(entity.team), Key=file_url)["Body"]
             else:
-                with open(self.resolve(file_url), "rb") as fh:
+                # resolve() keeps the path inside private/files.
+                with open(self.resolve(file_url), "rb") as fh:  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-security-file-traversal
                     buf = BytesIO(fh.read())
         except self.s3_errors + (FileNotFoundError, OSError) as e:
             if log:
                 frappe.log_error("Drive: could not read file", e)
-            frappe.throw("Could not find this file.", frappe.DoesNotExistError)
+            frappe.throw(_("Could not find this file."), frappe.DoesNotExistError)
 
         return buf
 
@@ -259,7 +261,8 @@ class FileManager:
             finally:
                 body.close()
         else:
-            f = open(self.resolve(path), "rb")
+            # resolve() keeps the path inside private/files.
+            f = open(self.resolve(path), "rb")  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-security-file-traversal
             try:
                 yield f
             finally:
@@ -343,7 +346,7 @@ class FileManager:
         try:
             self._move(entity.team, entity.file_url, new_path)
         except self.s3_errors + (FileNotFoundError,):
-            frappe.throw("This file doesn't exist on disk.")
+            frappe.throw(_("This file doesn't exist on disk."))
         return new_path
 
     def _move(self, team, path: str | Path, new_path: str | Path):
@@ -361,9 +364,12 @@ class FileManager:
             try:
                 self._move_object(team, new_path, path)
             except Exception:
-                frappe.log_error(f"Could not move {new_path} back to {path} after a rollback")
+                frappe.log_error(
+                    title="Drive: could not undo a move after a rollback",
+                    message=f"Could not move {storage_key(new_path)} back to {storage_key(path)}\n\n{frappe.get_traceback()}",
+                )
 
-        frappe.db.after_rollback.add(undo)
+        _undo_on_rollback(undo)
 
     def _move_object(self, team, path: str | Path, new_path: str | Path):
         # Callers pass paths as either bare keys or stored file_urls
@@ -401,6 +407,30 @@ class FileManager:
 
 
 # Utils
+def _undo_on_rollback(undo):
+    """
+    Run `undo` if the transaction is rolled back. Undos run newest first, since a later move can
+    depend on an earlier one (renaming a folder twice, or moving something out of a renamed folder).
+    Frappe runs its own rollback callbacks oldest first.
+    """
+    db = frappe.db
+    stack = getattr(db, "_drive_move_undos", None)
+    if stack is None:
+        stack = db._drive_move_undos = []
+
+        def run_all():
+            db._drive_move_undos = None
+            while stack:
+                stack.pop()()
+
+        def forget():
+            db._drive_move_undos = None
+
+        db.after_rollback.add(run_all)
+        db.after_commit.add(forget)
+    stack.append(undo)
+
+
 def storage_key(file_url):
     # file_url -> backend storage key, always relative so `base / key` can't
     # reset to an absolute path (Path("a") / "/b" == Path("/b")).
