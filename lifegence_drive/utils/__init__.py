@@ -5,6 +5,7 @@ from functools import wraps
 from pathlib import Path
 
 import frappe
+from frappe import _
 from pypika import Field, functions as fn
 import mimemapper
 
@@ -479,7 +480,7 @@ def validate_filename(file_name, parent, error=None):
 def validate_name_on_disk(file_name):
     """File and folder names are used as names on disk, so they can't be paths."""
     if not file_name or "/" in file_name or "\0" in file_name or file_name in (".", ".."):
-        frappe.throw("Names can't contain '/' or be '.' or '..'.", frappe.ValidationError)
+        frappe.throw(_("Names can't contain '/' or be '.' or '..'."), frappe.ValidationError)
 
 
 def map_ff_to_drive_type(file):

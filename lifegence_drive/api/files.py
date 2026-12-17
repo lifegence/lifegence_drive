@@ -72,7 +72,7 @@ def upload_file(
     parent = parent or get_home_folder(team)["name"]
 
     if not user_has_permission(parent, "upload"):
-        frappe.throw("Ask the folder owner for upload access.", frappe.PermissionError)
+        frappe.throw(_("Ask the folder owner for upload access."), frappe.PermissionError)
 
     # A file is always in its folder's team
     team = frappe.db.get_value("File", parent, "team")
@@ -108,7 +108,7 @@ def upload_file(
     file_size = temp_path.stat().st_size
     storage_data = storage_usage(team)
     if (storage_data["limit"] - storage_data["total_size"]) < file_size:
-        frappe.throw("You're out of storage!", ValueError)
+        frappe.throw(_("You're out of storage!"), ValueError)
 
     # The temporary name goes through secure_filename, which drops non-ASCII characters
     # (and with them the extension of names like 提案書.docx), so detect from the real name
@@ -150,13 +150,14 @@ def upload_file(
     return drive_file
 
 
-@frappe.whitelist(allow_guest=True)
+# Guests see thumbnails of publicly shared files; checks read access itself.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 def get_thumbnail(entity_name: str):
     drive_file = frappe.get_cached_doc("File", entity_name)
 
     # Permission first, so callers can't probe type/existence of files they can't read.
     if not user_has_permission(drive_file, "read"):
-        frappe.throw("No permission", frappe.PermissionError)
+        frappe.throw(_("No permission"), frappe.PermissionError)
 
     # Thumbnails only exist for these types; bail before touching storage otherwise.
     if drive_file.is_folder or drive_file.file_type not in ("Image", "Video", "PDF"):
@@ -191,7 +192,7 @@ def create_folder(team: str, file_name: str, parent: str | None = None):
     parent_doc = frappe.get_doc("File", parent)
     if not user_has_permission(parent_doc, "upload"):
         frappe.throw(
-            "You don't have permissions for this.",
+            _("You don't have permissions for this."),
             frappe.PermissionError,
         )
     validate_filename(file_name, parent, error=f"Folder '{file_name}' already exists.")
@@ -258,7 +259,7 @@ def create_link(team: str, file_name: str, link: str, parent: str | None = None)
 
     if not user_has_permission(parent, "upload"):
         frappe.throw(
-            "Cannot create link due to insufficient permissions.",
+            _("Cannot create link due to insufficient permissions."),
             frappe.PermissionError,
         )
 
@@ -301,7 +302,8 @@ def create_auth_token(entity_name: str):
     return token.name
 
 
-@frappe.whitelist(allow_guest=True)
+# Guests open publicly shared files; checks read access or a single-use token.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 def get_file_content(entity_name: str, trigger_download: bool = False, token: str | None = None):
     """
     Central function to get files.
@@ -331,7 +333,7 @@ def get_file_content(entity_name: str, trigger_download: bool = False, token: st
     )
 
     if not file or file.status != STATUS_ACTIVE:
-        frappe.throw("Not found", frappe.DoesNotExistError)
+        frappe.throw(_("Not found"), frappe.DoesNotExistError)
 
     if file.content_doctype == WRITER_CONTENT_DOCTYPE or is_site_file(file):
         frappe.local.response["type"] = "redirect"
@@ -339,7 +341,7 @@ def get_file_content(entity_name: str, trigger_download: bool = False, token: st
         return
 
     if not has_blob(file):
-        frappe.throw("Not found", frappe.DoesNotExistError)
+        frappe.throw(_("Not found"), frappe.DoesNotExistError)
 
     return get_file_internal(file, trigger_download)
 
@@ -359,7 +361,8 @@ def get_file_internal(file, trigger_download=0):
     )
 
 
-@frappe.whitelist(allow_guest=True)
+# Guests stream files shared by public link; checks read access itself.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 def stream_file_content(entity_name: str):
     """
     Stream file content and optionally trigger download
@@ -409,7 +412,7 @@ def stream_file_content(entity_name: str):
                 f.seek(byte1)
                 data = f.read(length)
         except FileNotFoundError:
-            frappe.throw("Could not find this file.", frappe.DoesNotExistError)
+            frappe.throw(_("Could not find this file."), frappe.DoesNotExistError)
 
     res = Response(data, 206, mimetype=entity.mime_type, direct_passthrough=True)
     res.headers.add("Content-Range", "bytes {0}-{1}/{2}".format(byte1, byte1 + length - 1, size))
@@ -507,7 +510,8 @@ def _stream_zip(files):
     yield sink.drain()
 
 
-@frappe.whitelist(allow_guest=True)
+# Guests download publicly shared folders; checks read access per entity.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 def download_folder(entities: str):
     """Stream a ZIP of one or more Drive entities (folders and/or files).
 
@@ -520,13 +524,13 @@ def download_folder(entities: str):
     if isinstance(entities, str):
         entities = frappe.parse_json(entities)
     if not entities:
-        frappe.throw("Nothing to download", ValueError)
+        frappe.throw(_("Nothing to download"), ValueError)
 
     # Materialise the file list up front so a permission error surfaces as a
     # clean HTTP error instead of a corrupt, half-streamed zip.
     files = list(_collect_download_files(entities))
     if not files:
-        frappe.throw("No downloadable files found", frappe.NotFound)
+        frappe.throw(_("No downloadable files found"), frappe.NotFound)
 
     if len(entities) == 1:
         title = frappe.get_value("File", entities[0], "file_name")
@@ -602,7 +606,7 @@ def remove_or_restore(entity_names: list[str] | str):
         else:
             storage_data = storage_usage(doc.team)
             if (storage_data["limit"] - storage_data["total_size"]) < doc.file_size:
-                frappe.throw("You're out of storage!", ValueError)
+                frappe.throw(_("You're out of storage!"), ValueError)
             restore_from_trash(doc, manager)
             flag = STATUS_ACTIVE
 
@@ -668,7 +672,7 @@ def update_access(entity_name: str, method: str, **kwargs):
     drive_file = frappe.get_doc("File", entity_name)
     kwargs.pop("cmd")
     if not drive_file:
-        frappe.throw("Entity does not exist", ValueError)
+        frappe.throw(_("Entity does not exist"), ValueError)
     if method == "share":
         return drive_file.share(**kwargs)
     elif method == "unshare":
@@ -708,7 +712,7 @@ def does_entity_exist(name: str | None = None, folder: str | None = None, team: 
         home_folder = get_home_folder(team)
         folder = home_folder.name
     if not user_has_permission(folder, "read"):
-        frappe.throw("You don't have access to this folder.", frappe.PermissionError)
+        frappe.throw(_("You don't have access to this folder."), frappe.PermissionError)
     result = frappe.db.exists("File", {"folder": folder, "file_name": name})
     return result
 
@@ -720,7 +724,7 @@ def get_new_title(title: str, parent_name: str | None = None, folder: bool = Fal
     if not parent_name:
         parent_name = get_home_folder(team).name
     if not user_has_permission(parent_name, "read"):
-        frappe.throw("You don't have access to this folder.", frappe.PermissionError)
+        frappe.throw(_("You don't have access to this folder."), frappe.PermissionError)
     return get_new_file_name(title, parent_name)
 
 
@@ -804,10 +808,11 @@ def translate_old_name(old_name: str):
     return frappe.get_value("File", {"old_name": old_name}, "name")
 
 
-@frappe.whitelist(allow_guest=True)
+# Guests open publicly shared links; checks read access itself.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 def get_entity_type(entity_name: str):
     if not user_has_permission(entity_name, "read"):
-        frappe.throw("You do not have permission to view this file.", frappe.PermissionError)
+        frappe.throw(_("You do not have permission to view this file."), frappe.PermissionError)
 
     entity = frappe.db.get_value(
         "File",
@@ -825,20 +830,21 @@ def get_entity_type(entity_name: str):
 @frappe.whitelist()
 def get_root_folder(team: str):
     if team not in get_teams():
-        frappe.throw("You can't check the home folder of a team you don't belong to.", frappe.PermissionError)
+        frappe.throw(_("You can't check the home folder of a team you don't belong to."), frappe.PermissionError)
     return get_home_folder(team)
 
 
-@frappe.whitelist(allow_guest=True)
+# Guests follow publicly shared attachments; checks read access itself.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 def redirect_to_original(file_id: str):
     """
     Redirect Drive attachments to original files
     """
     file = frappe.get_cached_doc("File", file_id)
     if not user_has_permission(file_id, "read"):
-        frappe.throw("You do not have permission to view this file.", frappe.PermissionError)
+        frappe.throw(_("You do not have permission to view this file."), frappe.PermissionError)
     if not file.content_doctype == ATTACHMENT_CONTENT_DOCTYPE:
-        frappe.throw("This is not an attachment", ValueError)
+        frappe.throw(_("This is not an attachment"), ValueError)
 
     frappe.local.response["type"] = "redirect"
     frappe.local.response["location"] = "/drive/g/" + file.content_docname
@@ -854,7 +860,7 @@ def track_visit(entity_name: str):
 def get_docs_attached_to(file_name: str):
     file = frappe.get_doc("File", file_name)
     if not user_has_permission(file, "read"):
-        frappe.throw("You do not have permission to view this file.", frappe.PermissionError)
+        frappe.throw(_("You do not have permission to view this file."), frappe.PermissionError)
     return frappe.get_list(
         "File",
         filters={"attached_to_doctype": ["is", "set"], "file_url": file.file_url},

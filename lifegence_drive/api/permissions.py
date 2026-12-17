@@ -1,4 +1,5 @@
 import frappe
+from frappe import _
 from frappe.utils import getdate
 from frappe.model.document import Document
 from frappe.core.doctype.file.file import has_permission as ff_has_permission
@@ -35,16 +36,17 @@ def get_team_access(entity):
     return {**filter_access(path), "team": path[-1]["shared_team"]}
 
 
-@frappe.whitelist(allow_guest=True)
+# Guests viewing publicly shared files need their own access; other users' access needs share rights.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 def get_user_access(entity: str | Document | frappe._dict, user: str = None, team: bool = False):
     """
     Return the user specific permissions for an entity. Toggle `team` to check team permission.
     Only people who can share a file see what access other people have.
     """
     if user and user not in (frappe.session.user, "Guest") and not user_has_permission(entity, "share"):
-        frappe.throw("You can't check what access other people have.", frappe.PermissionError)
+        frappe.throw(_("You can't check what access other people have."), frappe.PermissionError)
     if team and not user_has_permission(entity, "read"):
-        frappe.throw("You don't have access to this file.", frappe.PermissionError)
+        frappe.throw(_("You don't have access to this file."), frappe.PermissionError)
     return get_access(entity, user, team)
 
 
@@ -173,7 +175,8 @@ def get_public_teams():
     return frappe.get_all("Drive Team", fields=["name", "title"], filters=[["public", "=", 1]])
 
 
-@frappe.whitelist(allow_guest=True)
+# Guests open publicly shared files; checks read access itself.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 def get_entity_with_permissions(entity_name: str):
     """
     Return file data with permissions
@@ -193,7 +196,7 @@ def get_entity_with_permissions(entity_name: str):
                 "message": "We couldn't find what you're looking for.",
             }
         ]
-        frappe.throw("We couldn't find what you're looking for.", frappe.PageDoesNotExistError)
+        frappe.throw(_("We couldn't find what you're looking for."), frappe.PageDoesNotExistError)
     entity = entity[0]
 
     entity["in_home"] = entity.team == get_default_team()
@@ -205,7 +208,7 @@ def get_entity_with_permissions(entity_name: str):
                 "message": "You don't have access to this file.",
             }
         ]
-        frappe.throw("You don't have access to this file.", frappe.PermissionError)
+        frappe.throw(_("You don't have access to this file."), frappe.PermissionError)
 
     owner_info = frappe.db.get_value("User", entity.owner, ["user_image", "full_name"], as_dict=True) or {}
     breadcrumbs = {"breadcrumbs": get_valid_breadcrumbs(entity.name, user_access)}

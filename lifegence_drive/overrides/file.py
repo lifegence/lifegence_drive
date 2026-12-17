@@ -3,6 +3,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import frappe
+from frappe import _
 from frappe.core.doctype.file.file import File as FrappeFile
 from frappe.core.doctype.file.file import has_permission as ff_has_permission
 from frappe.core.doctype.file.utils import get_content_hash
@@ -74,7 +75,7 @@ class File(FrappeFile):
         if self.flags.allow_storage_change or frappe.flags.in_patch or frappe.flags.in_install:
             return
         if self.is_new():
-            frappe.throw("Files and folders can only be created through Drive.", frappe.PermissionError)
+            frappe.throw(_("Files and folders can only be created through Drive."), frappe.PermissionError)
         changed = [field for field in STORAGE_FIELDS if self.has_value_changed(field)]
         if changed:
             frappe.throw(f"These fields can't be changed: {', '.join(changed)}", frappe.PermissionError)
@@ -102,7 +103,7 @@ class File(FrappeFile):
         else:
             allowed = not is_in_team_folder(self.file_url)
         if not allowed:
-            frappe.throw("You don't have access to this file.", frappe.PermissionError)
+            frappe.throw(_("You don't have access to this file."), frappe.PermissionError)
 
     @staticmethod
     def can_read_team_file(name):
@@ -173,13 +174,13 @@ class File(FrappeFile):
 
     def get_content(self, *args, **kwargs):
         if not is_site_file(self) and self.file_type == "Link":
-            frappe.throw("Links have no content.", frappe.PermissionError)
+            frappe.throw(_("Links have no content."), frappe.PermissionError)
         return super().get_content(*args, **kwargs)
 
     @frappe.whitelist()
     def optimize_file(self):
         if not is_site_file(self):
-            frappe.throw("Drive files can't be optimized.", frappe.PermissionError)
+            frappe.throw(_("Drive files can't be optimized."), frappe.PermissionError)
         return super().optimize_file()
 
     def _not_in_disk(self):
@@ -208,7 +209,7 @@ class File(FrappeFile):
         team: bool = False,
     ):
         if not user_has_permission(self, "share"):
-            frappe.throw("Not permitted to share", frappe.PermissionError)
+            frappe.throw(_("Not permitted to share"), frappe.PermissionError)
 
         # Clean out existing general records
         if not user or team:
@@ -251,7 +252,7 @@ class File(FrappeFile):
         ]
         for level, value in levels:
             if sbool(value) and not user_has_permission(self, level):
-                frappe.throw("You can't give access that you don't have.", frappe.PermissionError)
+                frappe.throw(_("You can't give access that you don't have."), frappe.PermissionError)
         permission.update({l[0]: l[1] for l in levels if l[1] is not None})
 
         permission.save(ignore_permissions=True)
@@ -259,12 +260,12 @@ class File(FrappeFile):
     def unshare(self, user: str | None = None):
         # Anyone may remove their own access
         if user != frappe.session.user and not user_has_permission(self, "share"):
-            frappe.throw("Not permitted to unshare", frappe.PermissionError)
+            frappe.throw(_("Not permitted to unshare"), frappe.PermissionError)
 
         absolute_path = generate_upward_path(self.name)
         for i in absolute_path:
             if i["owner"] == user:
-                frappe.throw("User owns parent folder", frappe.PermissionError)
+                frappe.throw(_("User owns parent folder"), frappe.PermissionError)
 
         if user == "$GENERAL":
             perm_names = frappe.get_all(
@@ -328,15 +329,15 @@ class File(FrappeFile):
 
         if new_parent == self.name:
             frappe.throw(
-                "Cannot move into itself",
+                _("Cannot move into itself"),
                 ValueError,
             )
         elif not user_has_permission(new_parent, "upload") or not user_has_permission(self, "write"):
-            frappe.throw("You don't have permission to move this file.", frappe.PermissionError)
+            frappe.throw(_("You don't have permission to move this file."), frappe.PermissionError)
 
         if not frappe.db.get_value("File", new_parent, "is_folder"):
             frappe.throw(
-                "Can only move into folders",
+                _("Can only move into folders"),
                 NotADirectoryError,
             )
 
@@ -345,7 +346,7 @@ class File(FrappeFile):
         for child in self.get_children():
             if child.name == self.name or child.name == new_parent:
                 frappe.throw(
-                    "Cannot move into itself",
+                    _("Cannot move into itself"),
                     ValueError,
                 )
             elif new_team != child.team:
@@ -407,7 +408,7 @@ class File(FrappeFile):
         Rename file or folder
         """
         if not user_has_permission(self, "write"):
-            frappe.throw("You cannot rename this file", frappe.PermissionError)
+            frappe.throw(_("You cannot rename this file"), frappe.PermissionError)
 
         if new_file_name == self.file_name:
             return self
@@ -424,7 +425,7 @@ class File(FrappeFile):
             field_new_value=new_file_name,
         )
         if len(new_file_name) > 140:
-            frappe.throw("Your file_name can't be more than 140 characters.")
+            frappe.throw(_("Your file_name can't be more than 140 characters."))
 
         self.flags.allow_storage_change = True
         self.file_name = new_file_name
@@ -438,7 +439,7 @@ class File(FrappeFile):
         write_access = user_has_permission(self, "write")
         parent_write_access = user_has_permission(self.folder, "write")
         if not (write_access or parent_write_access):
-            frappe.throw("Not permitted", frappe.PermissionError)
+            frappe.throw(_("Not permitted"), frappe.PermissionError)
 
         self.flags.allow_storage_change = True
         self.status = STATUS_REMOVED
@@ -496,7 +497,7 @@ def is_in_team_folder(file_url):
 def validate_web_link(url):
     parsed = urlparse(url or "")
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        frappe.throw("Links must be web addresses that start with http:// or https://.", frappe.ValidationError)
+        frappe.throw(_("Links must be web addresses that start with http:// or https://."), frappe.ValidationError)
 
 
 def after_upload_file(doc):
@@ -507,7 +508,7 @@ def after_upload_file(doc):
     if frappe.form_dict.library_file_name:
         library_doc = frappe.get_doc("File", frappe.form_dict.library_file_name)
         if not user_has_permission(library_doc, "read"):
-            frappe.throw("You don't have access to this file.", frappe.PermissionError)
+            frappe.throw(_("You don't have access to this file."), frappe.PermissionError)
         doc.team = library_doc.team
         if not is_site_file(doc):
             doc.flags.allow_storage_change = True

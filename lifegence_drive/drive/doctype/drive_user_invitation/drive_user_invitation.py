@@ -6,6 +6,7 @@ import hmac
 from urllib.parse import quote
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_days, get_datetime, now, validate_email_address
 from frappe.utils.password import get_encryption_key
@@ -62,12 +63,12 @@ class DriveUserInvitation(Document):
         Never logs anyone in. A guest is sent to log in, or to sign up, as the invited email first.
         """
         if self.status not in ["Pending", "Automatic"]:
-            frappe.throw("This key has already been used")
+            frappe.throw(_("This key has already been used"))
         if self.status == "Expired" or self.has_expired():
             self.status = "Expired"
             self.save(ignore_permissions=True)
             frappe.db.commit()
-            frappe.throw("Invalid or expired key")
+            frappe.throw(_("Invalid or expired key"))
 
         if redirect:
             frappe.local.response["type"] = "redirect"
@@ -101,7 +102,7 @@ class DriveUserInvitation(Document):
 
         # Only the emailed link has the token, so it stands in for verifying the email when signing up
         if not token or not hmac.compare_digest(str(token), get_invite_token(self.name)):
-            frappe.throw("Please open the link in your invitation email to sign up.", frappe.PermissionError)
+            frappe.throw(_("Please open the link in your invitation email to sign up."), frappe.PermissionError)
         req = frappe.get_doc(
             {
                 "doctype": "Account Request",
