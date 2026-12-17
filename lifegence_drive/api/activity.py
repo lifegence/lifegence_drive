@@ -1,4 +1,5 @@
 import frappe
+from frappe import _
 from pypika import Order
 
 
@@ -29,6 +30,11 @@ def create_new_activity_log(
 
 @frappe.whitelist()
 def get_entity_activity_log(entity_name: str):
+    from lifegence_drive.api.permissions import user_has_permission
+
+    if not user_has_permission(entity_name, "read"):
+        frappe.throw(_("You don't have access to this file."), frappe.PermissionError)
+
     Activity = frappe.qb.DocType("Drive Entity Activity Log")
     User = frappe.qb.DocType("User")
     selectedFields = [

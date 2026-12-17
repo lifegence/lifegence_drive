@@ -1,4 +1,4 @@
-from secrets import compare_digest
+from hmac import compare_digest
 
 import frappe
 from frappe import _
@@ -8,6 +8,9 @@ from frappe.utils import add_to_date, escape_html, now_datetime, split_emails, v
 
 from lifegence_drive.api.permissions import get_teams, is_admin
 from lifegence_drive.utils import default_team
+
+OTP_VALIDITY_MINUTES = 10
+
 
 OTP_VALIDITY_MINUTES = 10
 
@@ -29,8 +32,11 @@ def create_team(
     """
     Used for creating teams (including the personal "team")
     """
+    if (s3_bucket or prefix) and not is_drive_site_admin():
+        frappe.throw(_("Only Drive admins can choose where a team is stored."), frappe.PermissionError)
+
     team_name = team_name if team_name else frappe.session.user
-    exists = frappe.db.exists("Drive Team", {"title": team_name, "owner": user})
+    exists = frappe.db.exists("Drive Team", {"title": team_name, "owner": frappe.session.user})
     if exists:
         return exists
 
@@ -43,13 +49,12 @@ def create_team(
             "prefix": prefix,
             "personal": personal,
         }
-    ).insert()
+    ).insert(ignore_permissions=True)
 
     # Insert Drive settings if not already there
     if not frappe.db.exists("Drive Settings", {"user": frappe.session.user}):
         frappe.get_doc({"doctype": "Drive Settings", "user": frappe.session.user}).insert()
 
-    team.save()
     return team.name
 
 
@@ -57,12 +62,12 @@ def create_team(
 def edit_team(team: str, icon: str = None, team_name: str = None):
     team = frappe.get_doc("Drive Team", team)
     if not is_admin(team.name):
-        frappe.throw("You are not an admin of this team")
+        frappe.throw(_("You are not an admin of this team"), frappe.PermissionError)
     if team_name:
         team.title = team_name
     if icon is not None:
         team.icon = icon
-    team.save()
+    team.save(ignore_permissions=True)
     return team.name
 
 
@@ -71,14 +76,14 @@ def leave_team(team: str):
     user = frappe.session.user
     drive_team = {k.user: k for k in frappe.get_doc("Drive Team", team).users}
     if user not in drive_team:
-        frappe.throw("User doesn't belong to team")
+        frappe.throw(_("User doesn't belong to team"))
 
-    frappe.delete_doc("Drive Team Member", drive_team[user].name)
+    frappe.delete_doc("Drive Team Member", drive_team[user].name, ignore_permissions=True)
 
 
 @frappe.whitelist()
 def get_my_invites():
-    invites = frappe.db.get_list(
+    invites = frappe.get_all(
         "Drive User Invitation",
         fields=["creation", "status", "team", "name"],
         filters={"email": frappe.session.user, "status": ("in", ("Proposed", "Pending"))},
@@ -93,7 +98,7 @@ def get_team_invites(team: str):
     if not is_admin(team):
         frappe.throw(_("You don't have the permissions for this action."), frappe.PermissionError)
 
-    invites = frappe.db.get_list(
+    invites = frappe.get_all(
         "Drive User Invitation",
         fields=["creation", "status", "email", "name", "owner"],
         filters={"team": team, "status": ("in", ("Proposed", "Pending"))},
@@ -103,7 +108,8 @@ def get_team_invites(team: str):
     return invites
 
 
-@frappe.whitelist(allow_guest=True)
+# Signing up happens before login; needs a verified Account Request.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 def signup(
     account_request: str,
     first_name: str,
@@ -112,15 +118,16 @@ def signup(
     team: str | None = None,
 ):
     if not password:
-        frappe.throw("Password is required.")
+        frappe.throw(_("Password is required."))
 
     account_request = frappe.get_doc("Account Request", account_request)
-    if not account_request.invite:
-        if frappe.get_website_settings("disable_signup"):
-            frappe.throw("Signing up is disabled on this site.", frappe.PermissionError)
-
-        if not account_request.login_count:
-            frappe.throw("Please verify the email first.")
+    if not account_request.invite and frappe.get_website_settings("disable_signup"):
+        frappe.throw(_("Signing up is disabled on this site."), frappe.PermissionError)
+    # Invitations set login_count, since the invite link was sent to this email
+    if not account_request.login_count:
+        frappe.throw(_("Please verify the email first."))
+    if account_request.signed_up:
+        frappe.throw(_("This email has already signed up."))
 
     user = create_user(account_request.email, first_name, password, last_name, True)
     account_request.signed_up = 1
@@ -156,7 +163,7 @@ def create_user(email, first_name, password, last_name=None, login=False):
     try:
         user.insert(ignore_permissions=True)
     except frappe.DuplicateEntryError:
-        frappe.throw("User already exists")
+        frappe.throw(_("User already exists"))
 
     if login:
         frappe.local.login_manager.login_as(user.email)
@@ -201,11 +208,12 @@ def oauth_providers():
     return out
 
 
-@frappe.whitelist(allow_guest=True)
+# Login/sign-up by email happens before login; rate limited, respects disabled sign-up.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 @rate_limit(limit=5, seconds=60)
 def send_otp(email: str, login: bool = False):
     if signup_disabled():
-        frappe.throw("Signing up is disabled on this site.", frappe.PermissionError)
+        frappe.throw(_("Signing up is disabled on this site."), frappe.PermissionError)
 
     account_request = frappe.get_doc(
         {
@@ -218,11 +226,12 @@ def send_otp(email: str, login: bool = False):
     try:
         account_request.send_otp()
     except:
-        frappe.throw("Please setup an email account in Desk.")
+        frappe.throw(_("Please setup an email account in Desk."))
     return account_request.name
 
 
-@frappe.whitelist(allow_guest=True)
+# Login/sign-up by email happens before login; rate limited, OTP is single-use and expires.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 @rate_limit(limit=5, seconds=60)
 def verify_otp(account_request: str, otp: str):
     req = frappe.get_doc("Account Request", account_request)
@@ -230,7 +239,7 @@ def verify_otp(account_request: str, otp: str):
         now_datetime(), minutes=-OTP_VALIDITY_MINUTES
     )
     if not req.otp or expired or not compare_digest(str(req.otp), str(otp)):
-        frappe.throw("Invalid or expired OTP")
+        frappe.throw(_("Invalid or expired OTP"))
     # An OTP works once; a new one has to be requested for the next login
     req.otp = None
     req.login_count += 1
@@ -265,20 +274,23 @@ def set_settings(updates: dict[str, int | str]):
 
 
 @frappe.whitelist()
-def invite_users(emails: str, team: str = None, as_guest: bool = False, auto: bool = False):
+def invite_users(emails: str, team: str = None, as_guest: bool = False):
+    if not team or not is_admin(team):
+        frappe.throw(_("Only team admins can invite people to a team."), frappe.PermissionError)
+    create_invitations(emails, team, as_guest)
+
+
+def create_invitations(emails: str, team: str | None = None, as_guest: bool = False, auto: bool = False):
+    """Invite `emails`, to `team` if given. Callers check permissions."""
     if not emails:
         return
 
-    # team-less call (share with new user) is gated at its call site
-    if team and not is_admin(team):
-        frappe.throw(_("You don't have the permissions for this action."), frappe.PermissionError)
-
     email_string = validate_email_address(emails, throw=False)
-    email_list = split_emails(email_string)
+    email_list = [email.lower() for email in split_emails(email_string)]
     if not email_list:
         return
 
-    existing_invites = frappe.db.get_list(
+    existing_invites = frappe.get_all(
         "Drive User Invitation",
         filters={"email": ["in", email_list], "team": team, "status": "Pending"},
         pluck="email",
@@ -291,26 +303,26 @@ def invite_users(emails: str, team: str = None, as_guest: bool = False, auto: bo
         invite.team = team
         invite.status = "Automatic" if auto else "Pending"
         invite.as_guest = as_guest
-        invite.insert()
+        invite.insert(ignore_permissions=True)
 
 
 @frappe.whitelist()
 def set_user_access(team: str, user: str, access_level: int):
     if not is_admin(team):
-        frappe.throw("You don't have the permissions for this action.")
+        frappe.throw(_("You don't have the permissions for this action."), frappe.PermissionError)
     drive_team = {k.user: k for k in frappe.get_doc("Drive Team", team).users}
     drive_team[user].access_level = access_level
-    drive_team[user].save()
+    drive_team[user].save(ignore_permissions=True)
 
 
 @frappe.whitelist()
 def remove_user(team: str, user_id: str):
     if not is_admin(team) or user_id == frappe.session.user:
-        frappe.throw("You don't have the permissions for this action.")
+        frappe.throw(_("You don't have the permissions for this action."), frappe.PermissionError)
     drive_team = {k.user: k for k in frappe.get_doc("Drive Team", team).users}
-    if frappe.session.user not in drive_team:
-        frappe.throw("User doesn't belong to team")
-    frappe.delete_doc("Drive Team Member", drive_team[user_id].name)
+    if user_id not in drive_team:
+        frappe.throw(_("User doesn't belong to team"))
+    frappe.delete_doc("Drive Team Member", drive_team[user_id].name, ignore_permissions=True)
 
 
 @frappe.whitelist()
@@ -345,14 +357,15 @@ def get_team_users(team: str):
 
 
 
-@frappe.whitelist(allow_guest=True)
-def accept_invite(key: str, redirect: bool | str = True):
+# Opened from the invite email before login; accept() checks the user and the email token.
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
+def accept_invite(key: str, redirect: bool | str = True, token: str | None = None):
     try:
         invitation = frappe.get_doc("Drive User Invitation", key)
     except:
-        frappe.throw("Could not find invitation.")
+        frappe.throw(_("Could not find invitation."))
 
-    return invitation.accept(redirect)
+    return invitation.accept(redirect, token)
 
 
 @frappe.whitelist()
@@ -360,8 +373,10 @@ def reject_invite(key: str):
     try:
         invitation = frappe.get_doc("Drive User Invitation", key)
     except:
-        frappe.throw("Could not find invitation.")
+        frappe.throw(_("Could not find invitation."))
 
+    if invitation.email.lower() != frappe.session.user and not (invitation.team and is_admin(invitation.team)):
+        frappe.throw(_("This invitation is for someone else."), frappe.PermissionError)
     invitation.status = "Expired"
     invitation.save(ignore_permissions=True)
 
@@ -387,12 +402,16 @@ def is_site_admin():
     return {"is_admin": is_drive_site_admin()}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist()
 def disk_settings(**kwargs):
-    settings = frappe.get_single("Drive Disk Settings")
+    """Drive admins read and change the storage settings. Others only get the preview size limit."""
     if not is_drive_site_admin():
-        # Return only safe values
-        return {"preview_size": settings.preview_size, "enabled": settings.enabled}
+        request = getattr(frappe.local, "request", None)
+        if request and request.method != "GET":
+            frappe.throw(_("Only Drive admins can change the storage settings."), frappe.PermissionError)
+        return {"preview_size": frappe.db.get_single_value("Drive Disk Settings", "preview_size")}
+
+    settings = frappe.get_single("Drive Disk Settings")
 
     if frappe.request.method == "GET":
         return settings

@@ -37,7 +37,8 @@ const props = defineProps({
   },
 })
 
-if (!diskSettings.data) diskSettings.fetch()
+// The preview size limit needs a login; people opening a public link use the default
+if (!diskSettings.data && store.getters.isLoggedIn) diskSettings.fetch()
 const error = computed(() => {
   const limit = diskSettings.data?.preview_size || 100
   if (!Object.keys(RENDERS).includes(props.previewEntity.file_type))

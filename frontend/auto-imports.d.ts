@@ -14,6 +14,7 @@ declare global {
   const LucideCloudSync: typeof import('~icons/lucide/cloud-sync')['default']
   const LucideCloudUp: typeof import('~icons/lucide/cloud-up')['default']
   const LucideCloudUpload: typeof import('~icons/lucide/cloud-upload')['default']
+  const LucideFilePen: typeof import('~icons/lucide/file-pen')['default']
   const LucideFileText: typeof import('~icons/lucide/file-text')['default']
   const LucideFolderSync: typeof import('~icons/lucide/folder-sync')['default']
   const LucideGlobe2: typeof import('~icons/lucide/globe2')['default']

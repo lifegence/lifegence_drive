@@ -73,8 +73,6 @@ LEGACY_METHODS = [
     "product.signup_disabled",
     "product.verify_otp",
     "s3.fetch",
-    "scripts.sync_from_disk",
-    "scripts.sync_preview",
     "storage.storage_bar_data",
     "storage.storage_breakdown",
 ]

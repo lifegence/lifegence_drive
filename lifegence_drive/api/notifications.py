@@ -56,7 +56,7 @@ def mark_as_read(name: str | None = None, all: bool = False):
     if all:
         frappe.db.set_value("Drive Notification", {"to_user": frappe.session.user, "read": False}, "read", True)
         return
-    frappe.db.set_value("Drive Notification", name, "read", True)
+    frappe.db.set_value("Drive Notification", {"name": name, "to_user": frappe.session.user}, "read", True)
     return
 
 
@@ -91,17 +91,19 @@ def notify_share(entity_name, docperm_name):
     link = get_link(entity)
     message = f'{author_full_name} shared a {entity_type} with you: "{entity.file_name}"'
     if not frappe.db.exists("User", docshare.user):
+        from lifegence_drive.drive.doctype.drive_user_invitation.drive_user_invitation import get_invite_link
+
         key = frappe.get_value("Drive User Invitation", {"email": docshare.user})
-        link = frappe.utils.get_url(f"/api/method/lifegence_drive.api.product.accept_invite?key={key}&redirect={link}")
+        link = get_invite_link(key, link)
     else:
         create_notification(docshare.owner, docshare.user, "Share", entity, message)
     send_share_email(docshare.user, message, link, entity.team, entity_type)
 
 
 def create_notification(from_user: str, to_user: str, type: str, entity: str, message: str | None = None):
-    from lifegence_drive.api.permissions import get_user_access
+    from lifegence_drive.api.permissions import get_access
 
-    user_access = get_user_access(entity.name, to_user)
+    user_access = get_access(entity.name, to_user)
     if user_access.get("read") == 0:
         return
 
@@ -119,7 +121,7 @@ def create_notification(from_user: str, to_user: str, type: str, entity: str, me
     if notif:
         return False
     try:
-        frappe.get_doc({"doctype": "Drive Notification", **details}).insert()
+        frappe.get_doc({"doctype": "Drive Notification", **details}).insert(ignore_permissions=True)
         return True
     except Exception:
         frappe.log_error(frappe.get_traceback(), "Frappe Drive Notification Error")

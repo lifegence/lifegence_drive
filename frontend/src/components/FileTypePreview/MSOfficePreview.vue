@@ -83,6 +83,7 @@ const srcUrl = computed(() =>
     ).href
   )
 )
+// srcUrl is encoded for Microsoft's viewer and carries a token that may not exist yet, so download with the session
 const download = () =>
   (window.location.href = `/api/method/lifegence_drive.api.files.get_file_content?entity_name=${encodeURIComponent(props.previewEntity.name)}&trigger_download=1`)
 </script>

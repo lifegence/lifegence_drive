@@ -107,10 +107,17 @@ permission_query_conditions = {
     "Drive Favourite": "lifegence_drive.utils.overrides.filter_drive_favourite",
     "Drive Entity Log": "lifegence_drive.utils.overrides.filter_drive_recent",
     "Drive Notification": "lifegence_drive.utils.overrides.filter_drive_notif",
+    "Drive Settings": "lifegence_drive.utils.overrides.filter_drive_settings",
+    "File": "lifegence_drive.utils.overrides.filter_drive_files",
 }
 
 has_permission = {
     "File": "lifegence_drive.api.permissions.user_has_permission",
+    "Drive Team": "lifegence_drive.api.permissions.user_has_permission_team",
+    "Drive Favourite": "lifegence_drive.utils.overrides.is_own_record",
+    "Drive Entity Log": "lifegence_drive.utils.overrides.is_own_record",
+    "Drive Settings": "lifegence_drive.utils.overrides.is_own_record",
+    "Drive Notification": "lifegence_drive.utils.overrides.is_own_record",
 }
 
 after_upload_file = "lifegence_drive.overrides.file.after_upload_file"

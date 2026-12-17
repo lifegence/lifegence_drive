@@ -13,3 +13,5 @@ lifegence_drive.patches.add_modified_field
 lifegence_drive.patches.add_drive_user_role
 lifegence_drive.patches.add_search_index
 lifegence_drive.patches.remove_expired_permissions_job
+lifegence_drive.patches.reset_custom_permissions #2
+lifegence_drive.patches.make_team_files_private

@@ -15,12 +15,16 @@
 
 ## Background
 
-[Frappe Drive](https://github.com/frappe/drive) was archived on 2026-10-01 and its development moved
-to [Frappe Suite](https://github.com/frappe/suite). Lifegence Drive continues the Drive code base on
-its own:
+Development of [Frappe Drive](https://github.com/frappe/drive) moved to
+[Frappe Suite](https://github.com/frappe/suite). The standalone repository is not archived, but it
+gets few changes (the last commit on `develop` is from 2026-10-27). Lifegence Drive continues the
+Drive code base on its own:
 
-- It starts from upstream `develop` at `f12393e`, the last commit before the archive. `develop` has
-  about 250 commits, including security fixes, that never reached the `main` branch.
+- It starts from upstream `develop` at `f12393e`. `develop` has about 250 commits, including
+  security fixes, that never reached the `main` branch.
+- The upstream security fixes made after that point (`a88e1c86`, `b2300ffb`, `5123b66a`, published
+  with GHSA-73gm-29h2-x4jf and GHSA-hvv9-wq9j-hccx) are ported in. We keep watching upstream for
+  more.
 - It adds security fixes and other changes. See [CHANGELOG.md](CHANGELOG.md).
 - The app is called `lifegence_drive`, so it can't be confused with upstream Drive. DocTypes, the
   `Drive` module and the `/drive` URLs keep their upstream names, so existing data works as is.
